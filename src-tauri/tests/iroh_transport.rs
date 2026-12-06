@@ -7,6 +7,10 @@ const ALPN: &[u8] = b"garlic-desk/transport-test/1";
 async fn exchange(relay: Option<RelayUrl>) {
     let bind = || async {
         let builder = Endpoint::builder(presets::Minimal).alpns(vec![ALPN.to_vec()]);
+        let builder = match std::env::var("GARLIC_DESK_TEST_PROXY_URL") {
+            Ok(proxy) => builder.proxy_url(proxy.parse().unwrap()),
+            Err(_) => builder,
+        };
         match &relay {
             Some(url) => builder.clear_ip_transports().relay_mode(RelayMode::custom([url.clone()])),
             None => builder.relay_mode(RelayMode::Disabled).bind_addr("127.0.0.1:0").unwrap(),
@@ -16,6 +20,7 @@ async fn exchange(relay: Option<RelayUrl>) {
     let viewer = bind().await;
     let host_key = host.id();
     let viewer_key = viewer.id();
+    let relay_only = relay.is_some();
     let destination = if let Some(url) = relay {
         host.online().await;
         viewer.online().await;
@@ -36,6 +41,9 @@ async fn exchange(relay: Option<RelayUrl>) {
     }, async {
         let session = viewer.connect(destination, ALPN).await.unwrap();
         assert_eq!(session.remote_id(), host_key);
+        if relay_only {
+            assert!(session.paths().iter().any(|path| path.is_relay()));
+        }
         let (mut send, mut receive) = session.open_bi().await.unwrap();
         send.write_all(b"sample-ping").await.unwrap();
         send.finish().unwrap();

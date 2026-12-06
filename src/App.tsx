@@ -1,3 +1,4 @@
+import UpdatePanel from "./UpdatePanel";
 import garlicMark from "./assets/garlic-mark.png";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -670,6 +671,8 @@ export default function App() {
               </p>
             </section>
           )}
+
+          <UpdatePanel lang={lang} showSettings={page === "settings"} />
 
           <p
             className="hint"

@@ -6,6 +6,7 @@ mod input_inject;
 mod lan;
 mod p2p;
 mod session;
+mod updates;
 
 use capture::QualityLevel;
 use input_inject::InputEvent;
@@ -321,6 +322,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .manage(updates::Updates::default())
         .manage(AppState {
             peer: Arc::new(RwLock::new(peer)),
         })
@@ -341,7 +343,10 @@ pub fn run() {
             set_monitor,
             answer_connection,
             set_access_password,
-            get_access_settings
+            get_access_settings,
+            updates::desk_check_updates,
+            updates::desk_download_update,
+            updates::desk_install_update,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
