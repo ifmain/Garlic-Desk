@@ -17,6 +17,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
+const DEFAULT_RELAY: &str = "https://t2.cs2u.ru:8444";
+const GARLIC_PROXY: &str = "http://127.0.0.1:10888";
+const GARLIC_PROXY_ADDR: &str = "127.0.0.1:10888";
+
 pub const PEERDESK_ALPN: &[u8] = b"garlic-desk/control/1";
 /// App protocol version. Bumped on wire-incompatible changes; the handshake
 /// carries it so mismatched exes warn instead of failing mysteriously.
@@ -957,7 +961,7 @@ impl PeerState {
         if std::env::var_os("GARLIC_DESK_RELAY_URL").is_some() {
             "Iroh · configured relay".into()
         } else {
-            "Iroh".into()
+            "Iroh · T2".into()
         }
     }
 
@@ -994,13 +998,12 @@ impl PeerState {
 
         // Persistent identity so short ID stays stable across restarts.
         let secret = load_or_create_secret(&data_dir().join("identity.key"))?;
-        let relay = configured_relay()?;
-        let relay_mode = relay.map(|url| RelayMode::custom([url])).unwrap_or(RelayMode::Default);
+        let relay_mode = RelayMode::custom([configured_relay()?]);
         let mut builder = Endpoint::builder(presets::N0)
             .alpns(vec![PEERDESK_ALPN.to_vec()])
             .secret_key(secret)
             .relay_mode(relay_mode);
-        if let Ok(proxy) = std::env::var("GARLIC_DESK_PROXY_URL") {
+        if let Some(proxy) = relay_proxy().await? {
             builder = builder.proxy_url(proxy.parse()?);
         }
         let endpoint = builder.bind().await?;
@@ -1074,10 +1077,7 @@ impl PeerState {
         self.status = SessionStatus::Connecting;
         self.remote = Some(endpoint_id);
 
-        let mut addr = EndpointAddr::from(endpoint_id);
-        if let Some(relay) = configured_relay()? {
-            addr = addr.with_relay_url(relay);
-        }
+        let addr = EndpointAddr::from(endpoint_id).with_relay_url(configured_relay()?);
         let conn = match endpoint.connect(addr, PEERDESK_ALPN).await {
             Ok(c) => c,
             Err(e) => {
@@ -1476,13 +1476,31 @@ fn selected_path(conn: &Connection) -> &'static str {
     }
 }
 
-fn configured_relay() -> Result<Option<RelayUrl>> {
+fn configured_relay() -> Result<RelayUrl> {
     match std::env::var("GARLIC_DESK_RELAY_URL") {
-        Ok(value) if value.starts_with("https://") => Ok(Some(value.parse()?)),
+        Ok(value) if value.starts_with("https://") => Ok(value.parse()?),
         Ok(_) => anyhow::bail!("GARLIC_DESK_RELAY_URL must be an HTTPS relay"),
-        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(std::env::VarError::NotPresent) => Ok(DEFAULT_RELAY.parse()?),
         Err(error) => Err(error.into()),
     }
+}
+
+async fn relay_proxy() -> Result<Option<String>> {
+    match std::env::var("GARLIC_DESK_PROXY_URL") {
+        Ok(value) => return Ok(Some(value)),
+        Err(std::env::VarError::NotPresent) => {},
+        Err(error) => return Err(error.into()),
+    }
+    if std::env::var_os("GARLIC_DESK_RELAY_URL").is_some() {
+        return Ok(None);
+    }
+    use tokio::{net::TcpStream, time::timeout};
+    // The local Garlic proxy is optional. Only test the direct relay path when
+    // it is possible to offer an alternative for this endpoint.
+    let local = timeout(Duration::from_millis(300), TcpStream::connect(GARLIC_PROXY_ADDR)).await;
+    if !matches!(local, Ok(Ok(_))) { return Ok(None); }
+    let direct = timeout(Duration::from_secs(2), TcpStream::connect(("t2.cs2u.ru", 8444))).await;
+    Ok((!matches!(direct, Ok(Ok(_)))).then(|| GARLIC_PROXY.to_owned()))
 }
 
 fn load_or_create_secret(path: &std::path::Path) -> Result<SecretKey> {

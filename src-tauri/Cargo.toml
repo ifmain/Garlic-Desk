@@ -1,6 +1,6 @@
 [package]
 name = "garlic-desk"
-version = "0.1.0"
+version = "0.1.1"
 description = "Garlic Desk peer-to-peer screen sharing and remote assistance"
 authors = ["MimoDesk"]
 license = "MIT"
