@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "MimoDesk default capability",
+  "description": "Garlic Desk app windows",
   "windows": ["main", "remote-session", "file-transfer"],
   "permissions": [
     "core:default",
@@ -13,7 +13,6 @@
     "core:window:allow-is-maximized",
     "core:window:allow-close",
     "core:webview:allow-create-webview-window",
-    "shell:allow-open",
     "store:default",
     "dialog:default"
   ]

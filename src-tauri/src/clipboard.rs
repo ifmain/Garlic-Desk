@@ -23,15 +23,18 @@ fn hash_bytes(data: &[u8]) -> u64 {
 }
 
 /// Poll local clipboard and push changes to the peer.
-pub fn spawn_clipboard_sender(conn: Connection) {
+pub fn spawn_clipboard_sender(conn: Connection) -> tauri::async_runtime::JoinHandle<()> {
     tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            tokio::select! {
+                _ = conn.closed() => break,
+                _ = tokio::time::sleep(Duration::from_millis(500)) => {}
+            }
             if !try_send_clipboard(&conn).await {
                 break;
             }
         }
-    });
+    })
 }
 
 async fn try_send_clipboard(conn: &Connection) -> bool {

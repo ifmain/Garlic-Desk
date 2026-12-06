@@ -9,7 +9,7 @@ mod session;
 
 use capture::QualityLevel;
 use input_inject::InputEvent;
-use p2p::{DirEntry, LinkInfo, PeerState, SessionStatus};
+use p2p::{LinkInfo, PeerState, SessionStatus};
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{Manager, State};
@@ -49,7 +49,7 @@ fn snapshot(peer: &PeerState) -> DeskInfo {
         listening: peer.listening,
         last_error: peer.last_error.clone(),
         quality: quality_label(peer.quality),
-        link: peer.link.clone(),
+        link: peer.current_link(),
         session: peer.session_gen,
         remote_version: peer.remote_version.clone(),
     }
@@ -219,9 +219,8 @@ async fn regenerate_id(state: State<'_, AppState>) -> Result<DeskInfo, String> {
 async fn answer_connection(
     peer: String,
     allow: bool,
-    always: bool,
 ) -> Result<(), String> {
-    access::answer_connection(&peer, allow, always);
+    access::answer_connection(&peer, allow);
     Ok(())
 }
 
@@ -232,17 +231,11 @@ async fn set_access_password(password: Option<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn set_require_approval(require: bool) -> Result<(), String> {
-    access::set_require_approval(require);
-    Ok(())
-}
-
-#[tauri::command]
 async fn get_access_settings() -> Result<access::AccessSettings, String> {
     Ok(access::load())
 }
 
-/// Exit early when another MimoDesk instance is already running. Two
+/// Exit early when another Garlic Desk instance is already running. Two
 /// processes share one endpoint identity, so incoming sessions would land on
 /// a random instance (flaky video/input). The OS drops the file handle on
 /// crash, so a stale lock can never block a restart.
@@ -265,7 +258,7 @@ fn ensure_single_instance() {
     let dir = std::env::var("APPDATA")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from("."))
-        .join("MimoDesk");
+        .join("Garlic Desk");
     let _ = std::fs::create_dir_all(&dir);
     let path: Vec<u16> = dir
         .join("instance.lock")
@@ -296,8 +289,8 @@ fn ensure_single_instance() {
                 unsafe {
                     MessageBoxW(
                         None,
-                        w!("MimoDesk zaten çalışıyor. Önce diğer pencereyi kapatın."),
-                        w!("MimoDesk"),
+                        w!("Garlic Desk zaten çalışıyor. Önce diğer pencereyi kapatın."),
+                        w!("Garlic Desk"),
                         MESSAGEBOX_STYLE(MB_OK.0 | MB_ICONWARNING.0),
                     );
                 }
@@ -348,7 +341,6 @@ pub fn run() {
             set_monitor,
             answer_connection,
             set_access_password,
-            set_require_approval,
             get_access_settings
         ])
         .setup(|app| {
@@ -371,5 +363,5 @@ pub fn run() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("error while running MimoDesk");
+        .expect("error while running Garlic Desk");
 }

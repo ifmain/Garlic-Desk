@@ -555,7 +555,7 @@ export default function RemoteWindow() {
             }}
           />
           <strong style={{ fontSize: 13, color: "var(--text, #e8ecf1)" }}>
-            MimoDesk
+            Garlic Desk
           </strong>
           {ping != null && (
             <span

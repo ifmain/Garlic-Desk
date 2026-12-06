@@ -1,4 +1,4 @@
-//! LAN beacon + responder so a 10-digit short ID can resolve without a server.
+//! Local discovery for Garlic Desk codes bound to an Iroh endpoint key.
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -20,7 +20,7 @@ fn peers_path() -> std::path::PathBuf {
     let base = std::env::var("APPDATA")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from("."));
-    base.join("MimoDesk").join("peers.json")
+    base.join("Garlic Desk").join("peers.json")
 }
 
 fn load_peers_from_disk() -> HashMap<String, String> {
@@ -41,7 +41,7 @@ fn save_peers_to_disk(map: &HashMap<String, String>) {
 }
 
 pub fn remember_peer(short_id: &str, endpoint_id: &str) {
-    if short_id.is_empty() || endpoint_id.is_empty() || short_id.len() != 10 {
+    if short_id.len() != CODE_LEN || short_id_from_endpoint(endpoint_id) != short_id {
         return;
     }
     if let Ok(mut map) = peer_cache().lock() {
@@ -53,7 +53,8 @@ pub fn remember_peer(short_id: &str, endpoint_id: &str) {
 }
 
 pub fn cached_peer(short_id: &str) -> Option<String> {
-    peer_cache().lock().ok()?.get(short_id).cloned()
+    peer_cache().lock().ok()?.get(short_id)
+        .filter(|endpoint| short_id_from_endpoint(endpoint) == short_id).cloned()
 }
 
 /// Host advertises and answers lookups on a fixed LAN port.
@@ -103,7 +104,7 @@ pub fn spawn_lan(short_id: String, endpoint_id: String) -> Arc<AtomicBool> {
     running
 }
 
-/// Resolve a 10-digit short ID. Uses cache, then LAN query from an ephemeral port.
+/// Resolve a short ID. Uses cache, then LAN query from an ephemeral port.
 pub fn lookup_short_id(short_id: &str, timeout: Duration) -> Option<String> {
     if let Some(ep) = cached_peer(short_id) {
         return Some(ep);
@@ -143,7 +144,7 @@ pub fn lookup_short_id(short_id: &str, timeout: Duration) -> Option<String> {
                     let mut parts = rest.split('|');
                     let sid = parts.next().unwrap_or("");
                     let ep = parts.next().unwrap_or("");
-                    if !ep.is_empty() {
+                    if sid.len() == CODE_LEN && short_id_from_endpoint(ep) == sid {
                         remember_peer(sid, ep);
                         if sid == short_id {
                             return Some(ep.to_string());
@@ -165,34 +166,45 @@ fn bind_host() -> std::io::Result<UdpSocket> {
     Ok(socket)
 }
 
-/// Normalize user input: digits only, expect 10.
+const CODE_LEN: usize = 20;
+
 pub fn normalize_short_id(input: &str) -> Option<String> {
-    let digits: String = input.chars().filter(|c| c.is_ascii_digit()).collect();
-    if digits.len() == 10 {
-        Some(digits)
-    } else {
-        None
-    }
+    let input = input.to_ascii_uppercase();
+    let code: String = input.trim().strip_prefix("GD-")?.chars()
+        .filter(|c| *c != '-' && !c.is_ascii_whitespace()).collect();
+    (code.len() == CODE_LEN && code.bytes().all(|b| b.is_ascii_hexdigit())).then_some(code)
 }
 
-/// Display as 61-79-62-45-67
 pub fn format_short_id(id: &str) -> String {
-    id.as_bytes()
-        .chunks(2)
-        .map(|c| String::from_utf8_lossy(c).to_string())
-        .collect::<Vec<_>>()
-        .join("-")
+    let mut formatted = String::from("GD");
+    for group in id.as_bytes().chunks(4) {
+        formatted.push('-');
+        formatted.push_str(std::str::from_utf8(group).expect("ASCII endpoint code"));
+    }
+    formatted
 }
 
-/// 10-digit AnyDesk-style ID from endpoint id.
-pub fn short_id_from_endpoint(endpoint_hex: &str) -> String {
-    let clean: String = endpoint_hex
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
-    let mut n: u64 = 0;
-    for (i, b) in clean.bytes().take(12).enumerate() {
-        n = n.wrapping_mul(31).wrapping_add(b as u64 + i as u64);
+pub fn short_id_from_endpoint(endpoint: &str) -> String {
+    let Ok(key) = endpoint.parse::<iroh::EndpointId>() else { return String::new(); };
+    use std::fmt::Write;
+    let mut code = String::with_capacity(CODE_LEN);
+    for byte in &key.as_bytes()[..CODE_LEN / 2] {
+        write!(&mut code, "{byte:02X}").expect("writing to String cannot fail");
     }
-    format!("{:010}", n % 10_000_000_000u64)
+    code
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formatted_code_matches_only_its_endpoint() {
+        let first = iroh::SecretKey::generate().public().to_string();
+        let second = iroh::SecretKey::generate().public().to_string();
+        let code = short_id_from_endpoint(&first);
+        assert_eq!(normalize_short_id(&format_short_id(&code).to_lowercase()), Some(code.clone()));
+        assert_ne!(code, short_id_from_endpoint(&second));
+        assert_eq!(normalize_short_id("GD-FFFF"), None);
+    }
 }

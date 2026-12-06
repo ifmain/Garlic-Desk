@@ -1,16 +1,16 @@
-export type Lang = "en" | "tr";
+export type Lang = "en" | "tr" | "ru";
 
 export const dict = {
   en: {
-    tagline: "No server · short ID · this PC is the host",
+    tagline: "Remote access with host approval",
     thisId: "This computer's ID",
     thisIdHelp:
-      "10-digit ID. Same LAN works immediately. Internet: paste full address once, then short ID is remembered.",
+      "Share your Garlic Desk code on your local network. For a first connection over the internet, share the full address.",
     remoteDesk: "Remote desktop",
     remoteHelp:
-      "On the same network a 10-digit ID is enough. For internet use the full address. Choose image quality.",
+      "Enter a Garlic Desk code or a full address. The host approves each connection.",
     target: "Target ID or full address",
-    targetPh: "61-79-62-45-67 or full endpoint…",
+    targetPh: "GD-82AE-23FE-A2C4-6EF7-6B28 or full endpoint…",
     quality: "Image quality",
     low: "Low",
     medium: "Medium",
@@ -32,7 +32,7 @@ export const dict = {
     sessions: "Recent sessions",
     sessionsHelp: "Local history — never uploaded.",
     settings: "Settings",
-    settingsHelp: "Identity is per-session. No account, no VPS.",
+    settingsHelp: "Manage this computer’s name, connection password, and appearance.",
     deviceName: "Device name",
     shortId: "Short ID",
     fullAddr: "Full address",
@@ -74,7 +74,7 @@ export const dict = {
     pingBad: "High",
     sendFileOnly: "Send file only",
     credit: "Built with MiMo-X-Pro-Preview",
-    brand: "MimoDesk",
+    brand: "Garlic Desk",
     close: "Close",
     fileTransfer: "File transfer",
     thisPcSend: "This PC (send from)",
@@ -87,8 +87,8 @@ export const dict = {
       "Click a folder to open it. Active folder is the path box.",
     dropToSend: "Drop to send",
     dropDestPrompt:
-      "Remote destination folder (leave empty for Downloads\\MimoDesk):",
-    destDefault: "→ Downloads\\MimoDesk",
+      "Remote destination folder (leave empty for Downloads\\Garlic Desk):",
+    destDefault: "→ Downloads\\Garlic Desk",
     remoteTitleShort: "Remote desktop",
     keyboardHint:
       "Clipboard syncs both ways. Click the screen — keyboard & mouse are sent to the remote PC.",
@@ -115,12 +115,12 @@ export const dict = {
     tagline: "Sunucu yok · kısa ID · bu bilgisayar host",
     thisId: "Bu bilgisayarın ID’si",
     thisIdHelp:
-      "10 haneli ID. Aynı LAN’da hemen çalışır. İnternet: tam adresi bir kez yapıştırın; sonra kısa ID hatırlanır.",
+      "Yerel ağda Garlic Desk kodunu paylaşın. İnternet üzerinden ilk bağlantı için tam adresi paylaşın.",
     remoteDesk: "Uzak masaüstü",
     remoteHelp:
-      "Aynı ağda 10 haneli ID yeterli. İnternet için tam adres. Görüntü kalitesini seçin.",
+      "Garlic Desk kodu veya tam adres girin. Her bağlantıyı ana bilgisayar onaylar.",
     target: "Hedef ID veya tam adres",
-    targetPh: "61-79-62-45-67 veya tam endpoint…",
+    targetPh: "GD-82AE-23FE-A2C4-6EF7-6B28 veya tam endpoint…",
     quality: "Görüntü kalitesi",
     low: "Düşük",
     medium: "Orta",
@@ -184,7 +184,7 @@ export const dict = {
     pingBad: "Yüksek",
     sendFileOnly: "Sadece dosya gönder",
     credit: "MiMo-X-Pro-Preview ile yazıldı",
-    brand: "MimoDesk",
+    brand: "Garlic Desk",
     close: "Kapat",
     fileTransfer: "Dosya aktarımı",
     thisPcSend: "Bu bilgisayar (gönder)",
@@ -197,8 +197,8 @@ export const dict = {
       "Klasöre tıklayın, açılsın. Aktif klasör üstteki yol kutusudur.",
     dropToSend: "Göndermek için bırakın",
     dropDestPrompt:
-      "Uzak hedef klasör (boş bırakın: Downloads\\MimoDesk):",
-    destDefault: "→ Downloads\\MimoDesk",
+      "Uzak hedef klasör (boş bırakın: Downloads\\Garlic Desk):",
+    destDefault: "→ Downloads\\Garlic Desk",
     remoteTitleShort: "Uzak masaüstü",
     keyboardHint:
       "Pano iki yönlü eşitlenir. Ekrana tıklayın — klavye ve fare uzak PC’ye gider.",
@@ -223,40 +223,88 @@ export const dict = {
   },
 } as const;
 
+const ru: Record<keyof typeof dict.en, string> = {
+  ...dict.en,
+  tagline: "Удалённый доступ с подтверждением",
+  thisId: "Код этого компьютера",
+  thisIdHelp: "В локальной сети отправьте код. Для первого подключения через интернет отправьте полный адрес.",
+  remoteDesk: "Подключиться к устройству",
+  remoteHelp: "Введите код Garlic Desk или полный адрес. Владелец устройства подтвердит подключение.",
+  target: "Код или полный адрес",
+  targetPh: "GD-82AE-23FE-A2C4-6EF7-6B28",
+  quality: "Качество изображения",
+  low: "Низкое",
+  medium: "Среднее",
+  high: "Высокое",
+  connect: "Подключиться",
+  connecting: "Подключаемся…",
+  connected: "Подключено",
+  disconnect: "Завершить сеанс",
+  openWindow: "Открыть удалённый экран",
+  copyId: "Копировать код",
+  copyFull: "Копировать полный адрес",
+  details: "Подробности",
+  showId: "Скрыть адрес",
+  newId: "Новый код",
+  network: "Сеть",
+  listening: "Приём подключений",
+  on: "Вкл.",
+  off: "Выкл.",
+  sessions: "Сеансы",
+  sessionsHelp: "История хранится на этом устройстве.",
+  settings: "Настройки",
+  settingsHelp: "Имя компьютера, пароль подключения и внешний вид.",
+  deviceName: "Имя устройства",
+  shortId: "Код",
+  fullAddr: "Полный адрес",
+  language: "Язык",
+  theme: "Тема",
+  dark: "Тёмная",
+  light: "Светлая",
+  statusOffline: "Выключено",
+  statusListening: "Готово к подключению",
+  statusConnecting: "Подключение…",
+  statusConnected: "Подключено",
+  statusError: "Ошибка",
+  accessPassword: "Пароль подключения",
+  accessPasswordPh: "При необходимости",
+  viewOnly: "Только просмотр",
+  hostPassword: "Пароль для доступа к этому компьютеру",
+  hostPasswordPh: "Оставьте пустым, если пароль не нужен",
+  incomingTitle: "Входящее подключение",
+  allow: "Разрешить",
+  deny: "Отклонить",
+  lanNote: "Короткий код работает в локальной сети и для уже известных устройств. Для первого подключения через интернет используйте полный адрес.",
+  credit: "На основе MimoDesk",
+};
+
 export type TKey = keyof (typeof dict)["en"];
 
 export function detectLang(): Lang {
   const nav = (navigator.language || "en").toLowerCase();
+  if (nav.startsWith("ru")) return "ru";
   return nav.startsWith("tr") ? "tr" : "en";
 }
 
 export function loadLang(): Lang {
-  const saved = localStorage.getItem("mimodesk-lang");
-  if (saved === "tr" || saved === "en") return saved;
+  const saved = localStorage.getItem("garlic-desk-lang");
+  if (saved === "tr" || saved === "en" || saved === "ru") return saved;
   return detectLang();
 }
 
 export function saveLang(lang: Lang) {
-  localStorage.setItem("mimodesk-lang", lang);
+  localStorage.setItem("garlic-desk-lang", lang);
 }
 
 export function loadTheme(): "dark" | "light" {
-  const saved = localStorage.getItem("mimodesk-theme");
+  const saved = localStorage.getItem("garlic-desk-theme");
   return saved === "light" ? "light" : "dark";
 }
 
 export function saveTheme(t: "dark" | "light") {
-  localStorage.setItem("mimodesk-theme", t);
+  localStorage.setItem("garlic-desk-theme", t);
 }
 
 export function t(lang: Lang, key: TKey): string {
-  return dict[lang][key];
-}
-
-/** 6179624567 → 61-79-62-45-67 */
-export function formatId(digits: string): string {
-  return (digits || "")
-    .replace(/\D/g, "")
-    .slice(0, 10)
-    .replace(/(\d{2})(?=\d)/g, "$1-");
+  return lang === "ru" ? ru[key] : dict[lang][key];
 }

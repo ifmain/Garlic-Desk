@@ -1501,6 +1501,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "garlic-desk"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "arboard",
+ "base64 0.22.1",
+ "enigo",
+ "image",
+ "iroh",
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-shell",
+ "tauri-plugin-store",
+ "thiserror 2.0.20",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows 0.58.0",
+ "xcap",
+]
+
+[[package]]
 name = "gdk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2845,32 +2871,6 @@ name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
-
-[[package]]
-name = "mimodesk"
-version = "0.2.0"
-dependencies = [
- "anyhow",
- "arboard",
- "base64 0.22.1",
- "enigo",
- "image",
- "iroh",
- "rand 0.8.8",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-shell",
- "tauri-plugin-store",
- "thiserror 2.0.20",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "windows 0.58.0",
- "xcap",
-]
 
 [[package]]
 name = "miniz_oxide"

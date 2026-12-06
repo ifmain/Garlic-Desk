@@ -126,7 +126,7 @@ export async function openRemoteWindow() {
   }
   const win = new WebviewWindow("remote-session", {
     url: "index.html?view=remote",
-    title: "Remote desktop — MimoDesk",
+    title: "Remote desktop — Garlic Desk",
     width: 1280,
     height: 800,
     minWidth: 640,
@@ -223,7 +223,7 @@ export async function openFileTransferWindow() {
   }
   new WebviewWindow("file-transfer", {
     url: "index.html?view=files",
-    title: "File transfer — MimoDesk",
+    title: "File transfer — Garlic Desk",
     width: 920,
     height: 600,
     minWidth: 720,
@@ -245,23 +245,16 @@ export async function focusMainWindow() {
 export async function answerConnection(
   peer: string,
   allow: boolean,
-  always = false,
 ): Promise<void> {
-  await invoke("answer_connection", { peer, allow, always });
+  await invoke("answer_connection", { peer, allow });
 }
 
 export async function setAccessPassword(password: string | null): Promise<void> {
   await invoke("set_access_password", { password });
 }
 
-export async function setRequireApproval(require: boolean): Promise<void> {
-  await invoke("set_require_approval", { require });
-}
-
 export interface AccessSettings {
   password: string | null;
-  requireApproval: boolean;
-  alwaysAllow: string[];
 }
 
 export async function getAccessSettings(): Promise<AccessSettings> {
@@ -297,4 +290,4 @@ export const isTauri =
 /// Frontend/app version. Kept in sync with package.json + backend
 /// CARGO_PKG_VERSION; compared against the peer's reported version so
 /// mismatched exes warn instead of misbehaving silently.
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.1.0";

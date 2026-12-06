@@ -10,18 +10,11 @@ use tokio::sync::oneshot;
 #[serde(rename_all = "camelCase")]
 pub struct AccessSettings {
     pub password: Option<String>,
-    pub require_approval: bool,
-    pub always_allow: Vec<String>,
 }
 
 impl Default for AccessSettings {
     fn default() -> Self {
-        // Require an explicit Allow by default (RustDesk-style).
-        Self {
-            password: None,
-            require_approval: true,
-            always_allow: Vec::new(),
-        }
+        Self { password: None }
     }
 }
 
@@ -29,26 +22,16 @@ fn settings_path() -> PathBuf {
     let base = std::env::var("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from("."));
-    base.join("MimoDesk").join("access.json")
+    base.join("Garlic Desk").join("access.json")
 }
 
 fn store() -> &'static Mutex<AccessSettings> {
     static S: OnceLock<Mutex<AccessSettings>> = OnceLock::new();
     S.get_or_init(|| {
-        let mut s: AccessSettings = std::fs::read_to_string(settings_path())
+        let s = std::fs::read_to_string(settings_path())
             .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
+            .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
-        // Older builds defaulted require_approval=false; opt those installs in.
-        let raw: serde_json::Value = std::fs::read_to_string(settings_path())
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
-        let has_version = raw.get("schema").and_then(|v| v.as_u64()).unwrap_or(0) >= 2;
-        if !has_version {
-            s.require_approval = true;
-            let _ = save_to_disk(&s);
-        }
         Mutex::new(s)
     })
 }
@@ -82,12 +65,6 @@ pub fn set_password(pw: Option<String>) {
     save(s);
 }
 
-pub fn set_require_approval(v: bool) {
-    let mut s = load();
-    s.require_approval = v;
-    save(s);
-}
-
 pub fn check_password(client_pw: Option<&str>) -> Result<(), String> {
     let s = load();
     match &s.password {
@@ -103,20 +80,8 @@ pub fn check_password(client_pw: Option<&str>) -> Result<(), String> {
     }
 }
 
-pub fn is_always_allowed(peer_hex: &str) -> bool {
-    load().always_allow.iter().any(|p| p == peer_hex)
-}
-
-pub fn remember_always_allow(peer_hex: &str) {
-    let mut s = load();
-    if !s.always_allow.iter().any(|p| p == peer_hex) {
-        s.always_allow.push(peer_hex.to_string());
-        save(s);
-    }
-}
-
 /// Pending approval waiters: peer_id → oneshot sender.
-type Pending = Mutex<std::collections::HashMap<String, oneshot::Sender<bool>>>;
+type Pending = Mutex<std::collections::HashMap<String, Option<oneshot::Sender<bool>>>>;
 
 fn pending() -> &'static Pending {
     static P: OnceLock<Pending> = OnceLock::new();
@@ -124,25 +89,38 @@ fn pending() -> &'static Pending {
 }
 
 /// Host UI answers via `answer_connection`.
-pub async fn wait_approval(peer_hex: &str, timeout: Duration) -> bool {
-    let s = load();
-    if !s.require_approval || is_always_allowed(peer_hex) {
-        return true;
-    }
+pub async fn wait_approval(peer_hex: &str, timeout: Duration, notify: impl FnOnce()) -> bool {
     let (tx, rx) = oneshot::channel();
-    if let Ok(mut map) = pending().lock() {
-        map.insert(peer_hex.to_string(), tx);
+    {
+        let Ok(mut map) = pending().lock() else { return false; };
+        if map.contains_key(peer_hex) { return false; }
+        map.insert(peer_hex.to_string(), Some(tx));
     }
-    matches!(tokio::time::timeout(timeout, rx).await, Ok(Ok(true)))
+    notify();
+    let result = tokio::time::timeout(timeout, rx).await;
+    let Ok(mut map) = pending().lock() else { return false; };
+    map.remove(peer_hex);
+    matches!(result, Ok(Ok(true)))
 }
 
-pub fn answer_connection(peer_hex: &str, allow: bool, always: bool) {
-    if always && allow {
-        remember_always_allow(peer_hex);
-    }
+pub fn answer_connection(peer_hex: &str, allow: bool) {
     if let Ok(mut map) = pending().lock() {
-        if let Some(tx) = map.remove(peer_hex) {
+        if let Some(tx) = map.get_mut(peer_hex).and_then(Option::take) {
             let _ = tx.send(allow);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn approval_must_be_given_to_an_existing_request() {
+        let timeout = Duration::from_millis(20);
+        answer_connection("approved", true);
+        assert!(!wait_approval("approved", timeout, || {}).await);
+        assert!(wait_approval("approved", timeout, || answer_connection("approved", true)).await);
+        assert!(!wait_approval("declined", timeout, || answer_connection("declined", false)).await);
     }
 }

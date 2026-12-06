@@ -1,3 +1,4 @@
+import garlicMark from "./assets/garlic-mark.png";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   answerConnection,
@@ -19,11 +20,9 @@ import {
   setAccessPassword,
   setAlias,
   setQuality,
-  setRequireApproval,
 } from "./lib/api";
 import {
   detectLang,
-  formatId,
   Lang,
   loadLang,
   loadTheme,
@@ -56,7 +55,6 @@ export default function App() {
   const [accessPass, setAccessPass] = useState("");
   const [viewOnly, setViewOnly] = useState(false);
   const [hostPass, setHostPass] = useState("");
-  const [requireApproval, setReqApproval] = useState(false);
   const [incoming, setIncoming] = useState<{
     peer: string;
     alias: string;
@@ -97,7 +95,6 @@ export default function App() {
     void getAccessSettings()
       .then((s) => {
         setHostPass(s.password ?? "");
-        setReqApproval(s.requireApproval);
       })
       .catch(() => {});
     let un: (() => void) | null = null;
@@ -118,9 +115,7 @@ export default function App() {
     };
   }, []);
 
-  const displayId = useMemo(() => formatId(desk.address.replace(/\D/g, "")), [
-    desk.address,
-  ]);
+  const displayId = desk.address;
   const idPairs = useMemo(
     () => displayId.split("-").filter(Boolean),
     [displayId],
@@ -303,7 +298,7 @@ export default function App() {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
-                  void answerConnection(incoming.peer, true, false);
+                  void answerConnection(incoming.peer, true);
                   setIncoming(null);
                 }}
               >
@@ -311,19 +306,9 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className="btn btn-ghost"
-                onClick={() => {
-                  void answerConnection(incoming.peer, true, true);
-                  setIncoming(null);
-                }}
-              >
-                {tr("allowAlways")}
-              </button>
-              <button
-                type="button"
                 className="btn btn-danger"
                 onClick={() => {
-                  void answerConnection(incoming.peer, false, false);
+                  void answerConnection(incoming.peer, false);
                   setIncoming(null);
                 }}
               >
@@ -334,9 +319,7 @@ export default function App() {
         </div>
       )}
       <aside className="sidebar" aria-label="nav">
-        <div className="logo" title="MimoDesk">
-          MD
-        </div>
+        <div className="logo" title="Garlic Desk"><img src={garlicMark} alt="Garlic Desk" /></div>
         <button
           type="button"
           className={`nav-btn ${page === "desk" ? "active" : ""}`}
@@ -393,11 +376,11 @@ export default function App() {
                 </div>
                 <p className="card-sub">{tr("thisIdHelp")}</p>
                 <div className="address-row" aria-label="ID">
-                  {(idPairs.length ? idPairs : ["00", "00", "00", "00", "00"]).map(
+                  {(idPairs.length ? idPairs : ["GD", "––––", "––––", "––––", "––––", "––––"]).map(
                     (pair, i) => (
                       <span key={i} style={{ display: "inline-flex", gap: 6 }}>
                         <span className="address-tile">{pair}</span>
-                        {i < 4 && <span className="address-dash">-</span>}
+                        {i + 1 < (idPairs.length || 6) && <span className="address-dash">-</span>}
                       </span>
                     ),
                   )}
@@ -612,31 +595,15 @@ export default function App() {
                   }}
                 />
               </div>
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  fontSize: 13,
-                  color: "var(--muted)",
-                  margin: "0 0 16px",
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={requireApproval}
-                  onChange={(e) => {
-                    setReqApproval(e.target.checked);
-                    if (isTauri) void setRequireApproval(e.target.checked);
-                  }}
-                />
-                {tr("requireApproval")}
-              </label>
+
 
               <div className="field">
                 <label>{tr("language")}</label>
                 <div style={{ display: "flex", gap: 8 }}>
+                  <button type="button" className={lang === "ru" ? "btn btn-primary" : "btn btn-ghost"}
+                    onClick={() => setLang("ru")}>
+                    Русский
+                  </button>
                   <button
                     type="button"
                     className={lang === "en" ? "btn btn-primary" : "btn btn-ghost"}

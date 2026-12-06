@@ -9,7 +9,7 @@ use base64::Engine;
 use iroh::endpoint::presets;
 use iroh::endpoint::{Connection, RelayMode, RecvStream, SendStream};
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
-use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey};
+use iroh::{Endpoint, EndpointAddr, EndpointId, RelayUrl, SecretKey};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicU8, Ordering};
@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-pub const PEERDESK_ALPN: &[u8] = b"mimodesk/control/0";
+pub const PEERDESK_ALPN: &[u8] = b"garlic-desk/control/1";
 /// App protocol version. Bumped on wire-incompatible changes; the handshake
 /// carries it so mismatched exes warn instead of failing mysteriously.
 pub const PEERDESK_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -88,8 +88,8 @@ impl ProtocolHandler for HostHandler {
         // aborts the previous loop so frames can never interleave.
         let mut video_task: Option<tauri::async_runtime::JoinHandle<()>> = None;
 
-        // Host → client clipboard (user copies on remote PC, pastes on controller).
-        clipboard::spawn_clipboard_sender(connection.clone());
+        let mut approved = false;
+        let mut clipboard_task = None;
 
         loop {
             tokio::select! {
@@ -99,23 +99,17 @@ impl ProtocolHandler for HostHandler {
                         Err(_) => break,
                     };
                     let mut tag = [0u8; 8];
-                    if recv.read_exact(&mut tag).await.is_err() {
+                    if !matches!(tokio::time::timeout(Duration::from_secs(8), recv.read_exact(&mut tag)).await, Ok(Ok(()))) {
+                        break;
+                    }
+                    if !approved && &tag != TAG_CTRL {
                         break;
                     }
                     if &tag == TAG_CTRL {
-                        // Client hello: password + viewOnly + alias
-                        let mut lb = [0u8; 4];
-                        let mut hello = serde_json::Value::Null;
-                        if recv.read_exact(&mut lb).await.is_ok() {
-                            let n = u32::from_le_bytes(lb) as usize;
-                            if n > 0 && n < 4096 {
-                                let mut buf = vec![0u8; n];
-                                if recv.read_exact(&mut buf).await.is_ok() {
-                                    hello = serde_json::from_slice(&buf)
-                                        .unwrap_or(serde_json::Value::Null);
-                                }
-                            }
-                        }
+                        if approved { break; }
+                        let Ok(Ok(hello)) = tokio::time::timeout(Duration::from_secs(8), read_message(&mut recv)).await else {
+                            break;
+                        };
                         let pw = hello
                             .get("password")
                             .and_then(|v| v.as_str())
@@ -131,34 +125,20 @@ impl ProtocolHandler for HostHandler {
                             .unwrap_or("")
                             .to_string();
 
-                        // Notify host UI first so the user can Allow/Deny.
-                        let _ = self.app.emit(
-                            "incoming-connection",
-                            serde_json::json!({
-                                "peer": peer_hex,
-                                "alias": alias,
-                                "viewOnly": view_only,
-                            }),
-                        );
-
-                        let mut err: Option<String> = None;
-                        if let Err(e) = crate::access::check_password(pw.as_deref()) {
-                            err = Some(e);
+                        let err = if let Err(error) = crate::access::check_password(pw.as_deref()) {
+                            Some(error)
                         } else {
-                            let ok = crate::access::wait_approval(
-                                &peer_hex,
-                                std::time::Duration::from_secs(45),
-                            )
-                            .await;
-                            if !ok {
-                                err = Some("DENIED".into());
-                            }
-                        }
-
-                        if view_only && err.is_none() {
-                            conn_view_only.store(true, Ordering::SeqCst);
-                        }
-
+                            let allowed = crate::access::wait_approval(&peer_hex, Duration::from_secs(45), || {
+                                let _ = self.app.emit("incoming-connection", serde_json::json!({
+                                    "peer": peer_hex,
+                                    "alias": alias,
+                                    "viewOnly": view_only,
+                                }));
+                            }).await;
+                            (!allowed).then(|| "DENIED".into())
+                        };
+                        approved = err.is_none();
+                        conn_view_only.store(view_only, Ordering::SeqCst);
                         let reply = if let Some(e) = err {
                             serde_json::json!({ "ok": false, "error": e })
                         } else {
@@ -173,7 +153,15 @@ impl ProtocolHandler for HostHandler {
                         let bl = bytes.as_bytes();
                         let _ = send.write_all(&(bl.len() as u32).to_le_bytes()).await;
                         let _ = send.write_all(bl).await;
-                        let _ = send.finish();
+                        if send.finish().is_err() { break; }
+                        if !approved {
+                            // Let Iroh deliver the denial before closing the session.
+                            let _ = tokio::time::timeout(Duration::from_secs(2), send.stopped()).await;
+                            break;
+                        }
+                        if !view_only {
+                            clipboard_task = Some(clipboard::spawn_clipboard_sender(connection.clone()));
+                        }
                     } else if &tag == TAG_PING {
                         let mut buf = [0u8; 8];
                         let _ = recv.read_exact(&mut buf).await;
@@ -226,6 +214,8 @@ impl ProtocolHandler for HostHandler {
                             .await;
                         let _ = send.write_all(bytes).await;
                         let _ = send.finish();
+                    } else if conn_view_only.load(Ordering::SeqCst) {
+                        continue;
                     } else if &tag == TAG_FILE {
                         let app = self.app.clone();
                         tauri::async_runtime::spawn(async move {
@@ -249,6 +239,7 @@ impl ProtocolHandler for HostHandler {
                     }
                 }
                 uni = connection.accept_uni() => {
+                    if !approved || conn_view_only.load(Ordering::SeqCst) { break; }
                     let mut recv = match uni {
                         Ok(s) => s,
                         Err(_) => break,
@@ -258,12 +249,6 @@ impl ProtocolHandler for HostHandler {
                         break;
                     }
                     if &tag == TAG_INPUT {
-                        if conn_view_only.load(Ordering::SeqCst) {
-                            // Drain payload without injecting.
-                            let mut lenb = [0u8; 4];
-                            let _ = recv.read_exact(&mut lenb).await;
-                            continue;
-                        }
                         if let Err(e) = handle_input_stream(&mut recv, &view).await {
                             tracing::debug!("input stream error: {e}");
                         }
@@ -275,8 +260,23 @@ impl ProtocolHandler for HostHandler {
                 }
             }
         }
+        if let Some(task) = video_task { task.abort(); }
+        if let Some(task) = clipboard_task { task.abort(); }
+        connection.close(0u32.into(), b"session ended");
         Ok(())
     }
+}
+
+async fn read_message(recv: &mut RecvStream) -> Result<serde_json::Value> {
+    let mut length = [0; 4];
+    recv.read_exact(&mut length).await?;
+    let length = u32::from_le_bytes(length) as usize;
+    anyhow::ensure!((1..4096).contains(&length), "Invalid session handshake");
+    let mut data = vec![0; length];
+    recv.read_exact(&mut data).await?;
+    let message: serde_json::Value = serde_json::from_slice(&data)?;
+    anyhow::ensure!(message.is_object(), "Invalid session handshake");
+    Ok(message)
 }
 
 /// Publish desired monitor + its virtual-screen origin so input maps correctly.
@@ -655,10 +655,10 @@ async fn receive_file_stream(
         if p.is_absolute() {
             p
         } else {
-            downloads_dir()?.join("MimoDesk")
+            downloads_dir()?.join("Garlic Desk")
         }
     } else {
-        downloads_dir()?.join("MimoDesk")
+        downloads_dir()?.join("Garlic Desk")
     };
     std::fs::create_dir_all(&dir)?;
     let mut dest = dir.join(&safe_name);
@@ -954,7 +954,19 @@ impl PeerState {
     }
 
     pub fn relay_label(&self) -> String {
-        "Iroh · VPS yok".into()
+        if std::env::var_os("GARLIC_DESK_RELAY_URL").is_some() {
+            "Iroh · configured relay".into()
+        } else {
+            "Iroh".into()
+        }
+    }
+
+    pub fn current_link(&self) -> Option<LinkInfo> {
+        let mut link = self.link.clone()?;
+        if let Some(conn) = &self.connection {
+            link.mode = selected_path(conn).into();
+        }
+        Some(link)
     }
 
     fn stop_lan(&mut self) {
@@ -982,12 +994,16 @@ impl PeerState {
 
         // Persistent identity so short ID stays stable across restarts.
         let secret = load_or_create_secret(&data_dir().join("identity.key"))?;
-        let endpoint = Endpoint::builder(presets::N0)
+        let relay = configured_relay()?;
+        let relay_mode = relay.map(|url| RelayMode::custom([url])).unwrap_or(RelayMode::Default);
+        let mut builder = Endpoint::builder(presets::N0)
             .alpns(vec![PEERDESK_ALPN.to_vec()])
             .secret_key(secret)
-            .relay_mode(RelayMode::Default)
-            .bind()
-            .await?;
+            .relay_mode(relay_mode);
+        if let Ok(proxy) = std::env::var("GARLIC_DESK_PROXY_URL") {
+            builder = builder.proxy_url(proxy.parse()?);
+        }
+        let endpoint = builder.bind().await?;
 
         let endpoint_id = endpoint.id();
         let id_hex = endpoint_id.to_string();
@@ -1058,7 +1074,10 @@ impl PeerState {
         self.status = SessionStatus::Connecting;
         self.remote = Some(endpoint_id);
 
-        let addr = EndpointAddr::from(endpoint_id);
+        let mut addr = EndpointAddr::from(endpoint_id);
+        if let Some(relay) = configured_relay()? {
+            addr = addr.with_relay_url(relay);
+        }
         let conn = match endpoint.connect(addr, PEERDESK_ALPN).await {
             Ok(c) => c,
             Err(e) => {
@@ -1068,85 +1087,46 @@ impl PeerState {
             }
         };
 
-        // Control handshake — host replies with short ID + auth result.
-        match conn.open_bi().await {
-            Ok((mut send, mut recv)) => {
-                let hello = serde_json::json!({
-                    "password": password.unwrap_or_default(),
-                    "viewOnly": view_only,
-                    "alias": self.alias,
-                })
-                .to_string();
-                let hb = hello.as_bytes();
-                let _ = send.write_all(TAG_CTRL).await;
-                let _ = send.write_all(&(hb.len() as u32).to_le_bytes()).await;
-                let _ = send.write_all(hb).await;
-                let _ = send.finish();
-                let mut lb = [0u8; 4];
-                if recv.read_exact(&mut lb).await.is_ok() {
-                    let len = u32::from_le_bytes(lb) as usize;
-                    if len > 0 && len < 4096 {
-                        let mut buf = vec![0u8; len];
-                        if recv.read_exact(&mut buf).await.is_ok() {
-                            if let Ok(v) =
-                                serde_json::from_slice::<serde_json::Value>(&buf)
-                            {
-                                if v.get("ok").and_then(|o| o.as_bool()) == Some(false) {
-                                    let e = v
-                                        .get("error")
-                                        .and_then(|e| e.as_str())
-                                        .unwrap_or("DENIED")
-                                        .to_string();
-                                    self.status = SessionStatus::Error;
-                                    let msg = match e.as_str() {
-                                        "WRONG_PASSWORD" => {
-                                            "Yanlış şifre — host erişim şifresi gerekli."
-                                                .to_string()
-                                        }
-                                        "DENIED" => "Bağlantı host tarafından reddedildi."
-                                            .to_string(),
-                                        other => other.to_string(),
-                                    };
-                                    self.last_error = Some(msg.clone());
-                                    return Err(anyhow!(msg));
-                                }
-                                if let Some(sid) =
-                                    v.get("shortId").and_then(|s| s.as_str())
-                                {
-                                    lan::remember_peer(sid, &endpoint_id.to_string());
-                                }
-                                if let Some(rv) =
-                                    v.get("version").and_then(|s| s.as_str())
-                                {
-                                    self.remote_version = Some(rv.to_string());
-                                    if rv != PEERDESK_VERSION {
-                                        tracing::warn!(
-                                            "peer app version {rv} != ours {PEERDESK_VERSION} — update both sides"
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+        let approval: Result<_> = async {
+            let (mut send, mut recv) = conn.open_bi().await?;
+            let hello = serde_json::to_vec(&serde_json::json!({
+                "password": password.unwrap_or_default(),
+                "viewOnly": view_only,
+                "alias": self.alias,
+            }))?;
+            send.write_all(TAG_CTRL).await?;
+            send.write_all(&(hello.len() as u32).to_le_bytes()).await?;
+            send.write_all(&hello).await?;
+            send.finish()?;
+            let reply = tokio::time::timeout(Duration::from_secs(55), read_message(&mut recv)).await??;
+            if reply["ok"].as_bool() != Some(true) {
+                anyhow::bail!("{}", match reply["error"].as_str() {
+                    Some("WRONG_PASSWORD") => "Incorrect host password",
+                    _ => "Connection was not approved by the host",
+                });
             }
-            Err(e) => {
+            Ok(reply)
+        }.await;
+        let reply = match approval {
+            Ok(reply) => reply,
+            Err(error) => {
+                conn.close(0u32.into(), b"approval failed");
                 self.status = SessionStatus::Error;
-                self.last_error = Some(e.to_string());
-                return Err(anyhow!(e));
+                self.last_error = Some(error.to_string());
+                return Err(error);
             }
+        };
+        if let Some(id) = reply["shortId"].as_str() {
+            lan::remember_peer(id, &endpoint_id.to_string());
         }
+        self.remote_version = reply["version"].as_str().map(str::to_owned);
 
         let rtt = measure_rtt(&conn).await;
         if let Some(r) = rtt {
             store_rtt(r);
         }
         let suggested = rtt.map(suggest_quality).unwrap_or(QualityLevel::High);
-        let mode = if rtt.is_some() && rtt.unwrap_or(999) <= 35 {
-            "doğrudan (P2P)"
-        } else {
-            "Iroh (hole punch / relay)"
-        };
+        let mode = selected_path(&conn);
         self.link = Some(LinkInfo {
             mode: mode.into(),
             rtt_ms: rtt,
@@ -1190,7 +1170,7 @@ impl PeerState {
         self.last_error = None;
 
         // Clipboard both ways + accept host-initiated streams.
-        clipboard::spawn_clipboard_sender(conn.clone());
+        if !view_only { let _clipboard = clipboard::spawn_clipboard_sender(conn.clone()); }
         {
             let accept_conn = conn.clone();
             let accept_app = app.clone();
@@ -1281,7 +1261,7 @@ impl PeerState {
             );
         }
 
-        EndpointId::from_str(&cleaned).map_err(|e| anyhow!("Geçersiz MimoDesk adresi: {e}"))
+        EndpointId::from_str(&cleaned).map_err(|e| anyhow!("Geçersiz Garlic Desk adresi: {e}"))
     }
 
     pub async fn send_file(&mut self, path: String, dest_dir: String) -> Result<String> {
@@ -1398,7 +1378,7 @@ impl PeerState {
         let size = u64::from_le_bytes(sb);
 
         let dest_dir = if local_dest.trim().is_empty() {
-            downloads_dir()?.join("MimoDesk")
+            downloads_dir()?.join("Garlic Desk")
         } else {
             std::path::PathBuf::from(local_dest.trim())
         };
@@ -1488,6 +1468,23 @@ impl PeerState {
     }
 }
 
+fn selected_path(conn: &Connection) -> &'static str {
+    match conn.paths().iter().find(|path| path.is_selected()) {
+        Some(path) if path.is_relay() => "Iroh relay",
+        Some(_) => "P2P",
+        None => "Iroh",
+    }
+}
+
+fn configured_relay() -> Result<Option<RelayUrl>> {
+    match std::env::var("GARLIC_DESK_RELAY_URL") {
+        Ok(value) if value.starts_with("https://") => Ok(Some(value.parse()?)),
+        Ok(_) => anyhow::bail!("GARLIC_DESK_RELAY_URL must be an HTTPS relay"),
+        Err(std::env::VarError::NotPresent) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
 fn load_or_create_secret(path: &std::path::Path) -> Result<SecretKey> {
     const SECRET_LEN: usize = 32;
     if let Ok(bytes) = std::fs::read(path) {
@@ -1499,20 +1496,20 @@ fn load_or_create_secret(path: &std::path::Path) -> Result<SecretKey> {
     }
     let secret = SecretKey::generate();
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent)?;
     }
-    let _ = std::fs::write(path, secret.to_bytes());
+    std::fs::write(path, secret.to_bytes())?;
     Ok(secret)
 }
 
 fn data_dir() -> std::path::PathBuf {
     std::env::var("APPDATA")
-        .map(|b| std::path::PathBuf::from(b).join("MimoDesk"))
-        .unwrap_or_else(|_| std::path::PathBuf::from(".mimodesk"))
+        .map(|b| std::path::PathBuf::from(b).join("Garlic Desk"))
+        .unwrap_or_else(|_| std::path::PathBuf::from(".garlic-desk"))
 }
 
 fn hostname_fallback() -> String {
     std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "MimoDesk".into())
+        .unwrap_or_else(|_| "Garlic Desk".into())
 }
