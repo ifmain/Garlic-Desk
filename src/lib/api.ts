@@ -302,4 +302,4 @@ export const isTauri =
 /// Frontend/app version. Kept in sync with package.json + backend
 /// CARGO_PKG_VERSION; compared against the peer's reported version so
 /// mismatched exes warn instead of misbehaving silently.
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
