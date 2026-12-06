@@ -11,6 +11,7 @@ import {
   getAccessSettings,
   getDeskInfo,
   isTauri,
+  isAndroid,
   listenIncomingConnection,
   mockDesk,
   openFileTransferWindow,
@@ -370,7 +371,7 @@ export default function App() {
         <div className="content">
           {page === "desk" && (
             <div className="desk-grid">
-              <section className="card">
+              {!isAndroid && <section className="card">
                 <div className="card-head">
                   <h2 className="card-title">{tr("thisId")}</h2>
                 </div>
@@ -426,7 +427,7 @@ export default function App() {
                     <strong>{desk.listening ? tr("on") : tr("off")}</strong>
                   </span>
                 </div>
-              </section>
+              </section>}
 
               <section className="card">
                 <div className="card-head">

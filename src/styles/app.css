@@ -598,3 +598,6 @@ input:focus-visible {
   .desk-grid { grid-template-columns: minmax(0, 1fr); }
   .main { min-width: 0; }
 }
+
+.mobile-controls { padding: .5rem; border-bottom: 1px solid var(--border); }
+.remote-text-entry { position: absolute; width: 1px; opacity: 0; }

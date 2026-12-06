@@ -6,6 +6,7 @@ import {
   getDeskInfo,
   getRemoteMonitors,
   isTauri,
+  isAndroid,
   listenDisconnected,
   listenFileProgress,
   listenPing,
@@ -80,6 +81,7 @@ export default function RemoteWindow() {
     total: number;
   } | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
+  const keyboard = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const remoteSize = useRef({ w: 1, h: 1 });
@@ -516,6 +518,16 @@ export default function RemoteWindow() {
     void sendInput({ t: "up", btn }).catch(() => {});
   }
 
+  async function tapRemote(event: React.TouchEvent) {
+    const touch = event.changedTouches.item(0);
+    if (!touch) return;
+    const point = mapCoords(touch.clientX, touch.clientY);
+    if (!point) return;
+    await sendInput({ t: "move", ...point });
+    await sendInput({ t: "down", btn: "left" });
+    await sendInput({ t: "up", btn: "left" });
+  }
+
   function onWheel(e: React.WheelEvent) {
     void sendInput({ t: "wheel", dy: e.deltaY > 0 ? -3 : 3 }).catch(() => {});
   }
@@ -532,6 +544,17 @@ export default function RemoteWindow() {
         outline: "none",
       }}
     >
+      {isAndroid && <div className="mobile-controls">
+        <button type="button" className="btn btn-ghost" onClick={() => keyboard.current?.focus()}>
+          {lang === "ru" ? "Клавиатура" : "Keyboard"}
+        </button>
+        <input ref={keyboard} className="remote-text-entry" aria-label="Remote keyboard"
+          autoComplete="off" onChange={event => {
+            const text = event.target.value;
+            if (text) void sendInput({ t: "text", s: text }).catch(() => {});
+            event.target.value = "";
+          }} />
+      </div>}
       <div
         style={{
           display: "flex",
@@ -660,9 +683,10 @@ export default function RemoteWindow() {
             src={url}
             alt="Remote screen"
             draggable={false}
-            onMouseMove={onMove}
-            onMouseDown={onDown}
-            onMouseUp={onUp}
+            onMouseMove={isAndroid ? undefined : onMove}
+            onMouseDown={isAndroid ? undefined : onDown}
+            onMouseUp={isAndroid ? undefined : onUp}
+            onTouchEnd={isAndroid ? event => { void tapRemote(event).catch(() => {}); } : undefined}
             onWheel={onWheel}
             onContextMenu={(e) => e.preventDefault()}
             style={{

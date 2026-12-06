@@ -1,8 +1,11 @@
 //! P2P host/client with screen video + input inject. Host PC is the server.
 
 use crate::capture::{self, QualityLevel};
+#[cfg(not(target_os = "android"))]
 use crate::clipboard::{self, TAG_CLIP};
-use crate::input_inject::{inject, InputEvent};
+#[cfg(not(target_os = "android"))]
+use crate::input_inject::inject;
+use crate::input_inject::InputEvent;
 use crate::lan;
 use anyhow::{anyhow, Result};
 use base64::Engine;
@@ -15,7 +18,7 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub const PEERDESK_ALPN: &[u8] = b"garlic-desk/control/1";
 /// App protocol version. Bumped on wire-incompatible changes; the handshake
@@ -58,6 +61,7 @@ pub struct LinkInfo {
 /// The video loop publishes the actually-captured monitor + origin every
 /// frame, so mouse clicks land on the right monitor even after live switches
 /// or mid-session layout changes.
+#[cfg(not(target_os = "android"))]
 #[derive(Default)]
 struct ViewState {
     /// Resolved monitor index the latest frame was captured from.
@@ -67,12 +71,14 @@ struct ViewState {
     origin_y: AtomicI32,
 }
 
+#[cfg(not(target_os = "android"))]
 #[derive(Debug, Clone)]
 struct HostHandler {
     app: AppHandle,
     short_id: String,
 }
 
+#[cfg(not(target_os = "android"))]
 impl ProtocolHandler for HostHandler {
     async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
         let remote = connection.remote_id();
@@ -280,6 +286,7 @@ async fn read_message(recv: &mut RecvStream) -> Result<serde_json::Value> {
 }
 
 /// Publish desired monitor + its virtual-screen origin so input maps correctly.
+#[cfg(not(target_os = "android"))]
 fn publish_monitor(view: &ViewState, idx: u8) -> String {
     use std::sync::atomic::Ordering;
     let (resolved, id, ox, oy) = capture::monitor_origin(idx);
@@ -295,6 +302,7 @@ fn publish_monitor(view: &ViewState, idx: u8) -> String {
 
 /// Run one capture off the async runtime so a slow/stuck DXGI grab cannot
 /// stall the connection (input, monitor-switch bytes, keep-alives).
+#[cfg(not(target_os = "android"))]
 async fn capture_frame_async(
     quality: QualityLevel,
     monitor: u8,
@@ -314,6 +322,7 @@ async fn capture_frame_async(
     }
 }
 
+#[cfg(not(target_os = "android"))]
 async fn video_loop(
     send: &mut SendStream,
     recv: &mut RecvStream,
@@ -580,6 +589,7 @@ fn default_home_dir() -> std::path::PathBuf {
         .unwrap_or_else(|_| std::path::PathBuf::from("."))
 }
 
+#[cfg(not(target_os = "android"))]
 async fn handle_input_stream(recv: &mut RecvStream, view: &ViewState) -> Result<()> {
     loop {
         let mut lenb = [0u8; 4];
@@ -975,6 +985,7 @@ impl PeerState {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub async fn start_host(&mut self) -> Result<()> {
         if self.listening && self.endpoint.is_some() {
             return Ok(());
@@ -992,19 +1003,7 @@ impl PeerState {
         self.router = None;
         self.endpoint = None;
 
-        // Persistent identity so short ID stays stable across restarts.
-        let secret = load_or_create_secret(&data_dir().join("identity.key"))?;
-        let relay = configured_relay()?;
-        let relay_mode = relay.map(|url| RelayMode::custom([url])).unwrap_or(RelayMode::Default);
-        let mut builder = Endpoint::builder(presets::N0)
-            .alpns(vec![PEERDESK_ALPN.to_vec()])
-            .secret_key(secret)
-            .relay_mode(relay_mode);
-        if let Ok(proxy) = std::env::var("GARLIC_DESK_PROXY_URL") {
-            builder = builder.proxy_url(proxy.parse()?);
-        }
-        let endpoint = builder.bind().await?;
-
+        let endpoint = self.bind_endpoint().await?;
         let endpoint_id = endpoint.id();
         let id_hex = endpoint_id.to_string();
         self.short_id = lan::short_id_from_endpoint(&id_hex);
@@ -1034,6 +1033,26 @@ impl PeerState {
         Ok(())
     }
 
+    #[cfg(target_os = "android")]
+    pub async fn start_host(&mut self) -> Result<()> {
+        anyhow::bail!("This build supports outgoing connections on Android")
+    }
+
+    async fn bind_endpoint(&self) -> Result<Endpoint> {
+        let app = self.app.as_ref().ok_or_else(|| anyhow!("Application unavailable"))?;
+        let directory = if cfg!(target_os = "android") { app.path().app_data_dir()? } else { data_dir() };
+        let secret = load_or_create_secret(&directory.join("identity.key"))?;
+        let relay_mode = configured_relay()?.map(|url| RelayMode::custom([url])).unwrap_or(RelayMode::Default);
+        let mut builder = Endpoint::builder(presets::N0)
+            .alpns(vec![PEERDESK_ALPN.to_vec()])
+            .secret_key(secret)
+            .relay_mode(relay_mode);
+        if let Ok(proxy) = std::env::var("GARLIC_DESK_PROXY_URL") {
+            builder = builder.proxy_url(proxy.parse()?);
+        }
+        Ok(builder.bind().await?)
+    }
+
     pub async fn connect_remote(
         &mut self,
         address: String,
@@ -1044,7 +1063,7 @@ impl PeerState {
         let endpoint_id = self.resolve_target(&trimmed).await?;
 
         if self.endpoint.is_none() {
-            self.start_host().await?;
+            self.endpoint = Some(self.bind_endpoint().await?);
         }
         let endpoint = self
             .endpoint
@@ -1170,9 +1189,10 @@ impl PeerState {
         self.last_error = None;
 
         // Clipboard both ways + accept host-initiated streams.
-        if !view_only { let _clipboard = clipboard::spawn_clipboard_sender(conn.clone()); }
-        {
+        #[cfg(not(target_os = "android"))]
+        if !view_only {
             let accept_conn = conn.clone();
+            let _clipboard = clipboard::spawn_clipboard_sender(conn.clone());
             let accept_app = app.clone();
             tauri::async_runtime::spawn(async move {
                 loop {
@@ -1197,7 +1217,6 @@ impl PeerState {
                 }
             });
         }
-
         let _ = app.emit(
             "remote-status",
             serde_json::json!({

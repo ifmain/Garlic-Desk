@@ -1,6 +1,8 @@
 mod access;
 mod capture;
+#[cfg(not(target_os = "android"))]
 mod clipboard;
+#[cfg(not(target_os = "android"))]
 mod cursor_kind;
 mod input_inject;
 mod lan;
@@ -353,6 +355,7 @@ pub fn run() {
                     let mut p = peer.write().await;
                     p.set_app_handle(app_handle.clone());
                 }
+                #[cfg(not(target_os = "android"))]
                 if let Err(e) = {
                     let mut p = peer.write().await;
                     p.start_host().await

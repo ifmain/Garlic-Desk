@@ -118,7 +118,18 @@ export function listenRemoteFrame(cb: (f: RemoteFrame) => void): Promise<Unliste
   return listen<RemoteFrame>("remote-frame", (e) => cb(e.payload));
 }
 
+export const isAndroid = /Android/i.test(navigator.userAgent);
+
+function showMobileView(view: string) {
+  const url = new URL(location.href);
+  if (view) url.searchParams.set("view", view);
+  else url.searchParams.delete("view");
+  history.replaceState(null, "", url);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
 export async function openRemoteWindow() {
+  if (isAndroid) return showMobileView("remote");
   const existing = await WebviewWindow.getByLabel("remote-session");
   if (existing) {
     await existing.setFocus();
@@ -175,6 +186,7 @@ export function listenFileProgress(
 }
 
 export async function closeRemoteWindow() {
+  if (isAndroid) return showMobileView("");
   try {
     const w = await WebviewWindow.getByLabel("remote-session");
     if (w) {
