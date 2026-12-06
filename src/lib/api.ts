@@ -283,11 +283,11 @@ export function listenIncomingConnection(
 }
 
 export const mockDesk: DeskInfo = {
-  address: "4829103756",
+  address: "GD-82AE-23FE-A2C4-6EF7-6B28",
   rawAddress: "",
   alias: "WORKSTATION",
   status: "listening",
-  relay: "Iroh · VPS yok",
+  relay: "Iroh",
   listening: true,
   lastError: null,
   quality: "High",

@@ -127,7 +127,7 @@ input:focus-visible {
   letter-spacing: -0.02em;
   color: #fff;
   margin-bottom: 16px;
-  box-shadow: 0 4px 14px rgba(43, 143, 239, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
 }
 
 .nav-btn {
@@ -166,7 +166,7 @@ input:focus-visible {
   min-width: 0;
   min-height: 0;
   background:
-    radial-gradient(1200px 500px at 80% -10%, rgba(43, 143, 239, 0.08), transparent 55%),
+    radial-gradient(1200px 500px at 80% -10%, rgba(0, 0, 0, 0.05), transparent 55%),
     var(--bg);
 }
 
@@ -543,7 +543,7 @@ input:focus-visible {
 .badge.blue {
   color: var(--accent);
   background: var(--accent-soft);
-  border-color: rgba(43, 143, 239, 0.3);
+  border-color: var(--border);
 }
 
 .settings-block {
@@ -591,7 +591,7 @@ input:focus-visible {
 }
 
 .logo img { width: 25px; height: 25px; object-fit: contain; }
-:root:not([data-theme="light"]) .logo img { filter: invert(1); }
+:root:not([data-theme="light"]) .logo img { filter: brightness(0) invert(1); }
 :root:not([data-theme="light"]) .btn-primary { color: #202020; }
 @media (max-width: 700px) {
   .app { grid-template-columns: 52px minmax(0, 1fr); }
@@ -601,3 +601,9 @@ input:focus-visible {
 
 .mobile-controls { padding: .5rem; border-bottom: 1px solid var(--border); }
 .remote-text-entry { position: absolute; width: 1px; opacity: 0; }
+.update-settings { margin-top: 16px; }
+.update-settings select { display: block; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--input-bg); color: var(--text); }
+.desk-update-overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: #0007; }
+.desk-update-dialog { width: min(440px, 100%); }
+.desk-update-progress { display: flex; align-items: center; gap: .75rem; margin-block: 1rem; }
+.desk-update-progress progress { flex: 1; height: 8px; accent-color: var(--accent); }

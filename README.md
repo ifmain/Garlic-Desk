@@ -19,3 +19,9 @@ The application tries direct peer connectivity. The default Iroh relay network a
 Install Node.js, Rust, and the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/). Then run `npm ci` followed by `npm run tauri:build -- --bundles nsis`. The installer is written to `src-tauri/target/release/bundle/nsis`.
 
 Android hosting, on-screen guidance, and the T2 relay deployment are separate pending work. See the [upstream repository](https://github.com/mesutde/mimodesk) for the original MimoDesk notes. The project is distributed under [MIT](LICENSE).
+
+## Updates
+
+The Windows client reads the public GitHub release list for this fork and offers Stable and Pre-releases channels. The updater selects a strictly newer tag in the form `vX.Y.Z`. A Windows release must attach `Garlic-Desk-Windows-x64.exe` and its detached `Garlic-Desk-Windows-x64.exe.sig`. The client checks the GitHub asset length and SHA-256 digest and then verifies the signature against the public key embedded in the application.
+
+The release operator can sign an installer using `scripts/sign-release.ps1 -Package <path>`. The script needs the existing matching private key in the Windows cryptographic provider. The repository contains the public key.
