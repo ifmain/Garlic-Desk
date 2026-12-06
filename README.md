@@ -22,7 +22,7 @@ Install Node.js, Rust, and the [Tauri Windows prerequisites](https://v2.tauri.ap
 
 Android can connect to a Windows host and control it by touch after the host approves the session. Both clients use the same T2 relay. This preview has no phone capture or on-screen guidance.
 
-With the Android prerequisites installed, run `npm ci`, `npx tauri android init`, and `pwsh -File scripts/prepare-android.ps1`. Build the APK with `npx tauri android build --apk --target aarch64 armv7`. The app uses the Android system WebView. Increase `bundle.android.versionCode` for each published Android update.
+With the Android prerequisites installed, run `npm ci`, `npx tauri android init`, and `pwsh -File scripts/prepare-android.ps1`. Build the universal APK with `npx tauri android build --apk`. It includes ARM64, ARMv7, x86-64, and x86. The app uses the Android system WebView. Increase `bundle.android.versionCode` for each published Android update.
 
 See the [upstream repository](https://github.com/mesutde/mimodesk) for the original MimoDesk notes. The project is distributed under [MIT](LICENSE).
 
