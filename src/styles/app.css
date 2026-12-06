@@ -607,3 +607,54 @@ input:focus-visible {
 .desk-update-dialog { width: min(440px, 100%); }
 .desk-update-progress { display: flex; align-items: center; gap: .75rem; margin-block: 1rem; }
 .desk-update-progress progress { flex: 1; height: 8px; accent-color: var(--accent); }
+
+.app-mobile {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.app-mobile .sidebar {
+  grid-row: 2;
+  flex-direction: row;
+  justify-content: space-around;
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: 4px 8px;
+}
+
+.app-mobile .sidebar .logo,
+.app-mobile .nav-spacer {
+  display: none;
+}
+
+.app-mobile .topbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px 6px;
+}
+
+.app-mobile .content {
+  padding: 10px 14px 18px;
+}
+
+.app-mobile .desk-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-mobile .card {
+  min-width: 0;
+  padding: 14px;
+}
+
+.app-mobile .field input {
+  width: 100%;
+  min-width: 0;
+}
+
+.app-mobile .alert {
+  overflow-wrap: anywhere;
+}
+
+:root[data-theme="light"] .alert.error {
+  color: #a32025;
+}

@@ -2,6 +2,14 @@ export type Lang = "en" | "tr" | "ru";
 
 export const dict = {
   en: {
+  navigation: "Navigation",
+  mobileHint: "The remote screen opens here after the host approves.",
+  unknownCode: "Computer not found by code. On the computer, copy the full address for a first connection across networks.",
+  invalidAddress: "Check the code or paste the full address from the computer.",
+  wrongPassword: "The host password is incorrect.",
+  notApproved: "The host did not approve the request.",
+  copyFailed: "Could not copy to the clipboard.",
+  connectionFailed: "The operation failed. Check that the computer is online and try again.",
     tagline: "Remote access with host approval",
     thisId: "This computer's ID",
     thisIdHelp:
@@ -73,7 +81,7 @@ export const dict = {
     pingOk: "OK",
     pingBad: "High",
     sendFileOnly: "Send file only",
-    credit: "Built with MiMo-X-Pro-Preview",
+    credit: "Based on MimoDesk",
     brand: "Garlic Desk",
     close: "Close",
     fileTransfer: "File transfer",
@@ -112,6 +120,14 @@ export const dict = {
     monitorSwitchFail: "Monitor switch not confirmed — reselected the live one.",
   },
   tr: {
+  navigation: "Gezinme",
+  mobileHint: "Onaydan sonra uzak ekran burada açılır.",
+  unknownCode: "Bilgisayar kodla bulunamadı. İlk internet bağlantısı için tam adresi kullanın.",
+  invalidAddress: "Kodu kontrol edin veya tam adresi yapıştırın.",
+  wrongPassword: "Bilgisayar şifresi yanlış.",
+  notApproved: "Bilgisayar isteği onaylamadı.",
+  copyFailed: "Panoya kopyalanamadı.",
+  connectionFailed: "İşlem başarısız oldu. Bilgisayarın çevrimiçi olduğunu kontrol edin.",
     tagline: "Sunucu yok · kısa ID · bu bilgisayar host",
     thisId: "Bu bilgisayarın ID’si",
     thisIdHelp:
@@ -183,7 +199,7 @@ export const dict = {
     pingOk: "Orta",
     pingBad: "Yüksek",
     sendFileOnly: "Sadece dosya gönder",
-    credit: "MiMo-X-Pro-Preview ile yazıldı",
+    credit: "MimoDesk tabanlı",
     brand: "Garlic Desk",
     close: "Kapat",
     fileTransfer: "Dosya aktarımı",
@@ -224,7 +240,14 @@ export const dict = {
 } as const;
 
 const ru: Record<keyof typeof dict.en, string> = {
-  ...dict.en,
+  navigation: "Навигация",
+  mobileHint: "Удалённый экран откроется здесь после подтверждения на компьютере.",
+  unknownCode: "Компьютер по коду не найден. Для первого подключения через интернет скопируйте на компьютере полный адрес. В одной сети проверьте, что Garlic Desk открыт на компьютере.",
+  invalidAddress: "Проверьте код или вставьте полный адрес с компьютера.",
+  wrongPassword: "Неверный пароль подключения.",
+  notApproved: "На компьютере не подтвердили подключение.",
+  copyFailed: "Не удалось скопировать в буфер обмена.",
+  connectionFailed: "Операция не удалась. Проверьте, что компьютер в сети, и повторите попытку.",
   tagline: "Удалённый доступ с подтверждением",
   thisId: "Код этого компьютера",
   thisIdHelp: "В локальной сети отправьте код. Для первого подключения через интернет отправьте полный адрес.",
@@ -278,20 +301,62 @@ const ru: Record<keyof typeof dict.en, string> = {
   sendFile: "Отправить файл",
   hint: "Удалённый экран открывается в отдельном окне.",
   credit: "На основе MimoDesk",
+  link: "Соединение",
+  rtt: "Задержка",
+  qualityLbl: "Качество",
+  fileSent: "Файл отправлен",
+  fileReceived: "Файл получен",
+  remoteTitle: "Удалённый экран",
+  fullscreen: "Развернуть",
+  exitFs: "Восстановить окно",
+  cut: "Завершить",
+  waiting: "Ждём изображение…",
+  waitingHelp: "Изображение появится, когда компьютер отправит первый кадр.",
+  qualityLowHint: "Низкое качество уменьшает расход трафика.",
+  qualityMedHint: "Среднее качество изображения.",
+  qualityHighHint: "Высокое качество увеличивает расход трафика.",
+  copiedId: "Код скопирован",
+  copiedFull: "Полный адрес скопирован",
+  hostRestarted: "Выдан новый код",
+  sessionClosed: "Сеанс завершён",
+  versionMismatch: "Версия второго устройства отличается",
+  pingGood: "Низкая",
+  pingOk: "Средняя",
+  pingBad: "Высокая",
+  sendFileOnly: "Только отправить файл",
+  brand: "Garlic Desk",
+  close: "Закрыть",
+  fileTransfer: "Передача файлов",
+  thisPcSend: "Это устройство",
+  remotePcDest: "Удалённое устройство",
+  emptyOrCannot: "Папка пуста или недоступна",
+  loading: "Загрузка…",
+  sendSelected: "Отправить выбранные файлы",
+  receiveSelected: "Получить выбранные файлы",
+  fileHint: "Выберите папку или введите её путь.",
+  dropToSend: "Отпустите файл, чтобы отправить",
+  dropDestPrompt: "Папка назначения. Оставьте поле пустым, чтобы сохранить файл в загрузки Garlic Desk.",
+  destDefault: "→ Загрузки\\Garlic Desk",
+  remoteTitleShort: "Удалённый экран",
+  keyboardHint: "Нажмите на изображение, чтобы отправлять ввод на компьютер.",
+  sentTo: "Отправлено",
+  receivedTo: "Получено",
+  requireApproval: "Спрашивать перед подключением",
+  allowAlways: "Разрешать всегда",
+  fitScreen: "Вписать на экран",
+  trueFs: "На весь экран",
+  exitTrueFs: "Выйти из полноэкранного режима",
+  monitor: "Монитор",
+  monitorSwitching: "Переключаем монитор…",
+  monitorSwitchFail: "Компьютер не подтвердил переключение. Показан предыдущий монитор.",
 };
 
 export type TKey = keyof (typeof dict)["en"];
 
-export function detectLang(): Lang {
-  const nav = (navigator.language || "en").toLowerCase();
-  if (nav.startsWith("ru")) return "ru";
-  return nav.startsWith("tr") ? "tr" : "en";
-}
-
 export function loadLang(): Lang {
   const saved = localStorage.getItem("garlic-desk-lang");
   if (saved === "tr" || saved === "en" || saved === "ru") return saved;
-  return detectLang();
+  return "ru";
 }
 
 export function saveLang(lang: Lang) {
@@ -309,4 +374,17 @@ export function saveTheme(t: "dark" | "light") {
 
 export function t(lang: Lang, key: TKey): string {
   return lang === "ru" ? ru[key] : dict[lang][key];
+}
+
+
+export function connectionError(error: unknown): TKey {
+  switch (String(error)) {
+    case "GD_CODE_NOT_FOUND": return "unknownCode";
+    case "GD_INVALID_ADDRESS": return "invalidAddress";
+    case "GD_WRONG_PASSWORD": return "wrongPassword";
+    case "GD_NOT_APPROVED": return "notApproved";
+    default:
+      console.error("Garlic Desk operation failed", error);
+      return "connectionFailed";
+  }
 }

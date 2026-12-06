@@ -16,7 +16,16 @@ fn peer_cache() -> &'static Mutex<HashMap<String, String>> {
     })
 }
 
+static ANDROID_PEERS_PATH: OnceLock<std::path::PathBuf> = OnceLock::new();
+
+pub fn set_android_data_dir(dir: std::path::PathBuf) {
+    let _ = ANDROID_PEERS_PATH.set(dir.join("peers.json"));
+}
+
 fn peers_path() -> std::path::PathBuf {
+    if let Some(path) = ANDROID_PEERS_PATH.get() {
+        return path.clone();
+    }
     let base = std::env::var("APPDATA")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|_| std::path::PathBuf::from("."));
@@ -122,21 +131,27 @@ pub fn lookup_short_id(short_id: &str, timeout: Duration) -> Option<String> {
     let _ = socket.set_read_timeout(Some(Duration::from_millis(100)));
 
     let query = format!("PDLOOKUP|{short_id}");
-    let bcast = SocketAddr::from((Ipv4Addr::BROADCAST, LAN_PORT));
-    let _ = socket.send_to(query.as_bytes(), bcast);
-    // Common private ranges (Windows broadcast can be picky).
-    for third in [0u8, 1, 2] {
-        let subnet = SocketAddr::from((Ipv4Addr::new(192, 168, third, 255), LAN_PORT));
-        let _ = socket.send_to(query.as_bytes(), subnet);
+    let mut destinations = vec![Ipv4Addr::BROADCAST, Ipv4Addr::LOCALHOST];
+    for interface in netdev::get_interfaces() {
+        if interface.is_up() && !interface.is_loopback() {
+            destinations.extend(interface.ipv4.iter()
+                .filter(|network| network.prefix_len() < 31)
+                .map(|network| network.broadcast()));
+        }
     }
-    let _ = socket.send_to(
-        query.as_bytes(),
-        SocketAddr::from((Ipv4Addr::LOCALHOST, LAN_PORT)),
-    );
+    destinations.sort_unstable();
+    destinations.dedup();
 
     let deadline = Instant::now() + timeout;
     let mut buf = [0u8; 512];
+    let mut next_query = Instant::now();
     while Instant::now() < deadline {
+        if Instant::now() >= next_query {
+            for ip in &destinations {
+                let _ = socket.send_to(query.as_bytes(), SocketAddr::from((*ip, LAN_PORT)));
+            }
+            next_query = Instant::now() + Duration::from_millis(450);
+        }
         if let Ok((n, _)) = socket.recv_from(&mut buf) {
             let text = String::from_utf8_lossy(&buf[..n]).trim().to_string();
             for prefix in ["PDFOUND|", "PDHELLO|"] {

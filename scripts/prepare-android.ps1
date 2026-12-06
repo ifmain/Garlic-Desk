@@ -30,3 +30,6 @@ if (!$contents.Contains('jniLibs.useLegacyPackaging = true')) {
     $contents = $contents.Replace('    buildTypes {', "    packaging { jniLibs.useLegacyPackaging = true }`n`n    buildTypes {")
     Set-Content -LiteralPath $gradle -Value $contents -Encoding utf8 -NoNewline
 }
+
+$activity = Join-Path $android 'app/src/main/java/ru/ifmain/garlicdesk/MainActivity.kt'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'android/MainActivity.kt') -Destination $activity -Force

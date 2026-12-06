@@ -1064,6 +1064,7 @@ impl PeerState {
         view_only: bool,
     ) -> Result<()> {
         let trimmed = address.trim().replace(' ', "");
+        self.last_error = None;
         let endpoint_id = self.resolve_target(&trimmed).await?;
 
         if self.endpoint.is_none() {
@@ -1121,8 +1122,8 @@ impl PeerState {
             let reply = tokio::time::timeout(Duration::from_secs(55), read_message(&mut recv)).await??;
             if reply["ok"].as_bool() != Some(true) {
                 anyhow::bail!("{}", match reply["error"].as_str() {
-                    Some("WRONG_PASSWORD") => "Incorrect host password",
-                    _ => "Connection was not approved by the host",
+                    Some("WRONG_PASSWORD") => "GD_WRONG_PASSWORD",
+                    _ => "GD_NOT_APPROVED",
                 });
             }
             Ok(reply)
@@ -1136,9 +1137,8 @@ impl PeerState {
                 return Err(error);
             }
         };
-        if let Some(id) = reply["shortId"].as_str() {
-            lan::remember_peer(id, &endpoint_id.to_string());
-        }
+        let full_address = endpoint_id.to_string();
+        lan::remember_peer(&lan::short_id_from_endpoint(&full_address), &full_address);
         self.remote_version = reply["version"].as_str().map(str::to_owned);
 
         let rtt = measure_rtt(&conn).await;
@@ -1270,18 +1270,12 @@ impl PeerState {
             .await
             .ok()
             .flatten();
-            if let Some(ep) = resolved {
-                return EndpointId::from_str(&ep)
-                    .map_err(|e| anyhow!("Kısa ID çözümlendi ama geçersiz endpoint: {e}"));
-            }
-            anyhow::bail!(
-                "Kısa ID ({}) çözülemedi. İlk bağlantıda tam adres kullanın; sonra kısa ID hatırlanır. Aynı ağda UDP {}/firewall kontrolü.",
-                lan::format_short_id(&sid),
-                lan::LAN_PORT
-            );
+            return resolved
+                .and_then(|endpoint| EndpointId::from_str(&endpoint).ok())
+                .ok_or_else(|| anyhow!("GD_CODE_NOT_FOUND"));
         }
 
-        EndpointId::from_str(&cleaned).map_err(|e| anyhow!("Geçersiz Garlic Desk adresi: {e}"))
+        EndpointId::from_str(&cleaned).map_err(|_| anyhow!("GD_INVALID_ADDRESS"))
     }
 
     pub async fn send_file(&mut self, path: String, dest_dir: String) -> Result<String> {

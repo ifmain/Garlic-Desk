@@ -1510,6 +1510,7 @@ dependencies = [
  "enigo",
  "image",
  "iroh",
+ "netdev",
  "rand 0.8.8",
  "reqwest",
  "ring",

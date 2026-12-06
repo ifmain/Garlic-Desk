@@ -54,9 +54,9 @@ impl QualityLevel {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Low => "Düşük",
-            Self::Medium => "Orta",
-            Self::High => "Yüksek",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
         }
     }
 }

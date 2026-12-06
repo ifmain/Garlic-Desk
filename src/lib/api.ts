@@ -14,7 +14,7 @@ export type QualityLevel = "low" | "medium" | "high";
 export interface LinkInfo {
   mode: string;
   rttMs: number | null;
-  suggestedQuality: string;
+  suggestedQuality: QualityLevel;
 }
 
 export interface DeskInfo {

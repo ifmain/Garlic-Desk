@@ -20,6 +20,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+netdev = { version = "0.46", default-features = false }
 tauri = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-store = "2"

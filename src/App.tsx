@@ -24,7 +24,6 @@ import {
   setQuality,
 } from "./lib/api";
 import {
-  detectLang,
   Lang,
   loadLang,
   loadTheme,
@@ -32,6 +31,7 @@ import {
   saveTheme,
   t,
   TKey,
+  connectionError,
 } from "./lib/i18n";
 import {
   IconCopy,
@@ -51,6 +51,7 @@ export default function App() {
   const [remoteId, setRemoteId] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [failure, setFailure] = useState<TKey | null>(null);
   const [aliasDraft, setAliasDraft] = useState(desk.alias);
   const [quality, setQ] = useState<QualityLevel>("high");
   const [showFull, setShowFull] = useState(false);
@@ -70,16 +71,20 @@ export default function App() {
     saveTheme(theme);
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   const refresh = useCallback(async () => {
     if (!isTauri) return;
     try {
       const info = await getDeskInfo();
       setDesk(info);
       setAliasDraft(info.alias);
-      if (info.quality === "Düşük" || info.quality === "Low") setQ("low");
-      else if (info.quality === "Orta" || info.quality === "Medium")
+      if (info.quality === "low" || info.quality === "Low") setQ("low");
+      else if (info.quality === "medium" || info.quality === "Medium")
         setQ("medium");
-      else if (info.quality === "Yüksek" || info.quality === "High")
+      else if (info.quality === "high" || info.quality === "High")
         setQ("high");
     } catch (e) {
       console.error(e);
@@ -140,6 +145,7 @@ export default function App() {
     if (!trimmed) return;
     setBusy(true);
     setToast(null);
+    setFailure(null);
     try {
       const info = isTauri
         ? await connectRemote(
@@ -158,10 +164,11 @@ export default function App() {
       if (info.remoteVersion && info.remoteVersion !== APP_VERSION) {
         msg += ` · ${tr("versionMismatch")}: ${info.remoteVersion}`;
       }
+      setFailure(null);
       setToast(msg);
       await openRemoteWindow();
     } catch (e) {
-      setToast(String(e) || tr("statusError"));
+      setFailure(connectionError(e));
       if (isTauri) await refresh();
     } finally {
       setBusy(false);
@@ -176,7 +183,10 @@ export default function App() {
         await closeRemoteWindow();
         await refresh();
       }
+      setFailure(null);
       setToast(tr("sessionClosed"));
+    } catch (e) {
+      setFailure(connectionError(e));
     } finally {
       setBusy(false);
     }
@@ -186,6 +196,7 @@ export default function App() {
     if (!isTauri) return;
     setBusy(true);
     setToast(null);
+    setFailure(null);
     try {
       if (desk.status !== "connected") {
         const trimmed = remoteId.trim();
@@ -199,7 +210,7 @@ export default function App() {
       }
       await openFileTransferWindow();
     } catch (e) {
-      setToast(String(e));
+      setFailure(connectionError(e));
       if (isTauri) await refresh();
     } finally {
       setBusy(false);
@@ -207,21 +218,23 @@ export default function App() {
   }
 
   async function onCopyId() {
-    const digits = desk.address.replace(/\D/g, "");
+    const code = desk.address;
     try {
-      await navigator.clipboard.writeText(digits);
+      await navigator.clipboard.writeText(code);
+      setFailure(null);
       setToast(tr("copiedId"));
     } catch {
-      setToast("—");
+      setFailure("copyFailed");
     }
   }
 
   async function onCopyFull() {
     try {
       await navigator.clipboard.writeText(desk.rawAddress);
+      setFailure(null);
       setToast(tr("copiedFull"));
     } catch {
-      setToast("—");
+      setFailure("copyFailed");
     }
   }
 
@@ -229,9 +242,10 @@ export default function App() {
     setBusy(true);
     try {
       if (isTauri) setDesk(await regenerateId());
+      setFailure(null);
       setToast(tr("hostRestarted"));
     } catch (e) {
-      setToast(String(e));
+      setFailure(connectionError(e));
     } finally {
       setBusy(false);
     }
@@ -242,6 +256,7 @@ export default function App() {
     if (!isTauri) return;
     try {
       await setQuality(level);
+      setFailure(null);
       setToast(
         level === "high"
           ? tr("qualityHighHint")
@@ -250,7 +265,7 @@ export default function App() {
             : tr("qualityLowHint"),
       );
     } catch (e) {
-      setToast(String(e));
+      setFailure(connectionError(e));
     }
   }
 
@@ -272,7 +287,7 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={isAndroid ? "app app-mobile" : "app"}>
       {incoming && (
         <div
           style={{
@@ -320,13 +335,13 @@ export default function App() {
           </div>
         </div>
       )}
-      <aside className="sidebar" aria-label="nav">
+      <aside className="sidebar" aria-label={tr("navigation")}>
         <div className="logo" title="Garlic Desk"><img src={garlicMark} alt="Garlic Desk" /></div>
         <button
           type="button"
           className={`nav-btn ${page === "desk" ? "active" : ""}`}
           onClick={() => setPage("desk")}
-          title="Desk"
+          title={tr("remoteDesk")}
         >
           <IconDashboard />
         </button>
@@ -519,7 +534,7 @@ export default function App() {
                     <p className="hint" style={{ marginTop: 10 }}>
                       {tr("link")}: {desk.link.mode}
                       {desk.link.rttMs != null ? ` · ${desk.link.rttMs} ms` : ""}
-                      {` · ${desk.link.suggestedQuality}`}
+                      {` · ${tr(desk.link.suggestedQuality)}`}
                     </p>
                   )}
                 </div>
@@ -552,14 +567,15 @@ export default function App() {
                     </button>
                   )}
                 </div>
-                {toast && <div className="alert ok">{toast}</div>}
-                {desk.lastError && (
+                {failure ? <div className="alert error" role="alert">{tr(failure)}</div>
+                  : toast && <div className="alert ok" role="status">{toast}</div>}
+                {desk.lastError && !failure && (
                   <div className="alert error" style={{ marginTop: 10 }}>
-                    {desk.lastError}
+                    {tr(connectionError(desk.lastError))}
                   </div>
                 )}
                 <p className="hint" style={{ marginTop: 14 }}>
-                  {tr("hint")}
+                  {tr(isAndroid ? "mobileHint" : "hint")}
                 </p>
               </section>
             </div>
@@ -686,6 +702,3 @@ export default function App() {
     </div>
   );
 }
-
-// keep detectLang referenced for default language bootstrap
-void detectLang;

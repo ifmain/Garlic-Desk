@@ -351,6 +351,9 @@ pub fn run() {
             updates::desk_install_update,
         ])
         .setup(|app| {
+            if cfg!(target_os = "android") {
+                lan::set_android_data_dir(app.path().app_data_dir()?);
+            }
             let handle = app.handle().clone();
             let state = handle.state::<AppState>();
             let peer = state.peer.clone();
